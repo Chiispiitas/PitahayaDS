@@ -20,6 +20,7 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     private var surfaceState = SurfaceState.UNINITIALIZED
     private var surface: Surface? = null
     private var windowSurface: EGLSurface? = null
+    private var windowSurfaceInvalidated = false
     private var renderer: EmulatorRenderer? = null
 
     private enum class SurfaceState {
@@ -59,22 +60,29 @@ class EmulatorSurfaceView(context: Context, attrs: AttributeSet? = null) : Surfa
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         synchronized(surfaceLock) {
             surface = null
+            windowSurfaceInvalidated = true
         }
+    }
+
+    fun needsRedrawOfPreviousFrame(): Boolean = synchronized(surfaceLock) {
+        windowSurfaceInvalidated || windowSurface == null || surfaceState != SurfaceState.READY ||
+                renderer?.needsRedrawOfPreviousFrame() != false
     }
 
     fun doFrame(glContext: GlContext, presentFrameWrapper: PresentFrameWrapper) {
         synchronized(surfaceLock) {
+            if (windowSurfaceInvalidated) {
+                windowSurface?.let { glContext.destroyWindowSurface(it) }
+                windowSurface = null
+                windowSurfaceInvalidated = false
+                if (surfaceState == SurfaceState.READY) {
+                    surfaceState = SurfaceState.DIRTY
+                }
+            }
             if (windowSurface == null) {
                 if (!setupWindowSurface(glContext)) {
                     return
                 }
-            } else if (surface == null) {
-                // We had a surface, but it has been destroyed
-                windowSurface?.let {
-                    glContext.destroyWindowSurface(it)
-                    windowSurface = null
-                }
-                return
             }
 
             glContext.use(windowSurface!!)

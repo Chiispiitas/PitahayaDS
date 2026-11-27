@@ -25,14 +25,14 @@ android {
     compileSdk = AppConfig.compileSdkVersion
     ndkVersion = AppConfig.ndkVersion
     defaultConfig {
-        applicationId = "me.magnum.melonds"
+        applicationId = "me.magnum.melonds.zachy"
         minSdk = AppConfig.minSdkVersion
         targetSdk = AppConfig.targetSdkVersion
         versionCode = AppConfig.versionCode
         versionName = AppConfig.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+            abiFilters.add("arm64-v8a")
         }
         externalNativeBuild {
             cmake {
@@ -61,7 +61,6 @@ android {
     productFlavors {
         create("playStore") {
             dimension = "version"
-            versionNameSuffix = " PS"
         }
         create("gitHub") {
             dimension = "version"

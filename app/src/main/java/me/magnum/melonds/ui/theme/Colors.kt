@@ -11,27 +11,27 @@ val uncheckedThumbColor: Color @Composable get() = colorResource(id = R.color.sw
 val gameMasteryColor: Color get() = Color(0xFFFFD700)
 
 val LightMelonColors @Composable get() = lightColors(
-    primary = Color(0xFFF44336),          // R.color.colorPrimary
-    primaryVariant = Color(0xFFD32F2F),   // R.color.colorPrimaryDark
-    secondary = Color(0xFF5C913B),        // R.color.colorAccent
-    secondaryVariant = Color(0xFF5C913B), // R.color.colorAccent
-    background = Color(0xFFFFFFFF),       // R.color.colorBackground
-    surface = Color(0xFFFAFAFA),          // R.color.colorSurface
-    onPrimary = Color(0xFFFFFFFF),        // R.color.colorOnSecondary
-    onSecondary = Color(0xFFFFFFFF),      // R.color.colorOnSecondary
-    onSurface = Color(0xFF222222),        // R.color.textColorPrimary
-    onBackground = Color(0xFF767676),     // R.color.textColorSecondary
+    primary = Color(0xFF97204F),
+    primaryVariant = Color(0xFF73133C),
+    secondary = Color(0xFFA61D59),
+    secondaryVariant = Color(0xFF73133C),
+    background = Color(0xFFFFF8F2),
+    surface = Color(0xFFFFF8F2),
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onSurface = Color(0xFF32182A),
+    onBackground = Color(0xFF32182A),
 )
 
 val DarkMelonColors @Composable get() = darkColors(
-    primary = Color(0xFF333333),          // R.color.colorPrimary,
-    primaryVariant = Color(0xFF222222),   // R.color.colorPrimaryDark,
-    secondary = Color(0xFFF44336),        // R.color.colorAccent,
-    secondaryVariant = Color(0xFFF44336), // R.color.colorAccent,
-    background = Color(0xFF000000),       // R.color.colorBackground,
-    surface = Color(0xFF303030),          // R.color.colorSurface,
-    onPrimary = Color(0xFFFFFFFF),        // R.color.colorOnSecondary,
-    onSecondary = Color(0xFFFFFFFF),      // R.color.colorOnSecondary,
-    onSurface = Color(0xFFFFFFFF),        // R.color.textColorPrimary,
-    onBackground = Color(0xFFC1C1C1),     // R.color.textColorSecondary,
+    primary = Color(0xFF392238),
+    primaryVariant = Color(0xFF241624),
+    secondary = Color(0xFFFF87B4),
+    secondaryVariant = Color(0xFFFF87B4),
+    background = Color(0xFF2A1D2A),
+    surface = Color(0xFF2A1D2A),
+    onPrimary = Color.White,
+    onSecondary = Color(0xFF341329),
+    onSurface = Color(0xFFFFF1F6),
+    onBackground = Color(0xFFFFF1F6),
 )

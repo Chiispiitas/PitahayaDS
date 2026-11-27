@@ -54,4 +54,9 @@
             android:summary="@string/cheats_summary"
             app:icon="@drawable/ic_cheat"
             android:fragment="me.magnum.melonds.ui.settings.fragments.CheatsPreferencesFragment" />
+    <Preference
+            android:title="@string/app_name"
+            android:summary="@string/pitahaya_credits"
+            android:selectable="false"
+            app:icon="@mipmap/ic_launcher" />
 </PreferenceScreen>

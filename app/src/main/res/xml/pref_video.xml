@@ -28,6 +28,13 @@
             app:iconSpaceReserved="false"
             android:defaultValue="true" />
 
+    <SwitchPreference
+            android:key="video_half_rate_3d"
+            android:title="@string/potato_mode"
+            android:summary="@string/potato_mode_summary"
+            app:iconSpaceReserved="false"
+            android:defaultValue="false" />
+
     <ListPreference
             android:key="video_filtering"
             android:title="@string/filter"

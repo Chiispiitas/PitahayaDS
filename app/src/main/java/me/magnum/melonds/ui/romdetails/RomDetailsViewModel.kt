@@ -78,6 +78,7 @@ class RomDetailsViewModel @Inject constructor(
                 }
             }
             is RomConfigUpdateEvent.CustomNameUpdate -> currentRomConfig.copy(customName = event.customName)
+            is RomConfigUpdateEvent.RightStickAimUpdate -> currentRomConfig.copy(rightStickAim = event.enabled)
         }
 
         newRomConfig?.let { newConfig ->

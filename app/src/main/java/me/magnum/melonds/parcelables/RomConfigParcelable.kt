@@ -16,17 +16,20 @@ class RomConfigParcelable : Parcelable {
     }
 
     private constructor(parcel: Parcel) {
+        val consoleAndFlags = parcel.readInt()
         romConfig = RomConfig(
-            runtimeConsoleType = RuntimeConsoleType.entries[parcel.readInt()],
+            runtimeConsoleType = RuntimeConsoleType.entries[consoleAndFlags and CONSOLE_MASK],
             runtimeMicSource = RuntimeMicSource.entries[parcel.readInt()],
             layoutId = parcel.readString()?.let { UUID.fromString(it) },
             gbaSlotConfig = parcel.parcelable<RomGbaSlotConfigParcelable>()!!.gbaSlotConfig,
             customName = parcel.readString(),
+            rightStickAim = consoleAndFlags and RIGHT_STICK_AIM_FLAG != 0,
         )
     }
 
     override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeInt(romConfig.runtimeConsoleType.ordinal)
+        val flags = if (romConfig.rightStickAim) RIGHT_STICK_AIM_FLAG else 0
+        dest.writeInt(romConfig.runtimeConsoleType.ordinal or flags)
         dest.writeInt(romConfig.runtimeMicSource.ordinal)
         dest.writeString(romConfig.layoutId?.toString())
         dest.writeParcelable(RomGbaSlotConfigParcelable(romConfig.gbaSlotConfig), 0)
@@ -38,6 +41,10 @@ class RomConfigParcelable : Parcelable {
     }
 
     companion object CREATOR : Parcelable.Creator<RomConfigParcelable> {
+        // Keep the parcel size stable so older saved activity state can still be read.
+        private const val CONSOLE_MASK = 0xff
+        private const val RIGHT_STICK_AIM_FLAG = 1 shl 8
+
         override fun createFromParcel(parcel: Parcel): RomConfigParcelable {
             return RomConfigParcelable(parcel)
         }

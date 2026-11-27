@@ -5,10 +5,11 @@ data class RendererConfiguration(
     val videoFiltering: VideoFiltering,
     val threadedRendering: Boolean,
     private val internalResolutionScaling: Int,
+    val halfRate3D: Boolean,
 ) {
 
     val resolutionScaling get() = when (renderer) {
         VideoRenderer.SOFTWARE -> 1
-        VideoRenderer.OPENGL -> internalResolutionScaling
+        VideoRenderer.OPENGL -> if (halfRate3D) 1 else internalResolutionScaling
     }
 }

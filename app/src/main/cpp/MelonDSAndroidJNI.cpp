@@ -19,6 +19,9 @@
 #include "MelonDSAndroidConfiguration.h"
 #include "MelonDSAndroidCameraHandler.h"
 #include "RetroAchievementsMapper.h"
+#include "RightStickStylus.h"
+#include <atomic>
+#include <mutex>
 #include "performancehint/ThreadSafePerformanceHintSession.h"
 #include "performancehint/PerformanceHintManagerFactory.h"
 
@@ -55,6 +58,30 @@ MelonDSAndroidCameraHandler* androidCameraHandler;
 static const int64_t FRAME_DURATION_60FPS_NS = 16666666;
 static const int64_t FRAME_DURATION_1000FPS_NS = 1000000; // 1ms. Used as frame time when fast-forward is enabled
 ThreadSafePerformanceHintSession* performanceHintSession = nullptr;
+
+static std::mutex stylusMutex;
+static RightStickStylus rightStickStylus;
+static std::atomic_bool rightStickActive{false};
+static std::atomic_bool buttonTapPending{false};
+static int buttonTapX = 0;
+static int buttonTapY = 0;
+// Negative gives the guest a pen-up frame before a new touch begins.
+static int buttonTapFrames = 0;
+static float rightStickX = 0;
+static float rightStickY = 0;
+static bool physicalTouchDown = false;
+
+static void resetRightStick() {
+    std::lock_guard lock(stylusMutex);
+    rightStickActive.store(false, std::memory_order_relaxed);
+    rightStickStylus.stop(MelonDSAndroid::releaseScreen);
+}
+
+static void cancelButtonTapLocked() {
+    if (buttonTapFrames > 0) MelonDSAndroid::releaseScreen();
+    buttonTapPending.store(false, std::memory_order_relaxed);
+    buttonTapFrames = 0;
+}
 
 extern "C"
 {
@@ -255,11 +282,8 @@ Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
 }
 
 JNIEXPORT void JNICALL
-Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlong deadlineNs, jobject renderFrameCallback)
+Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlong deadlineNs, jboolean redrawPreviousFrame, jobject renderFrameCallback)
 {
-    jclass presentFrameWrapperClass = env->GetObjectClass(renderFrameCallback);
-    jmethodID renderFrameMethodId = env->GetMethodID(presentFrameWrapperClass, "renderFrame", "(ZI)V");
-
     std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadlineTime;
     if (deadlineNs > 0)
     {
@@ -272,6 +296,13 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
     }
 
     Frame* presentationFrame = MelonDSAndroid::getPresentationFrame(deadlineTime);
+    // The window compositor retains the last submitted buffer. Leave its read fence
+    // intact when no new frame or layout needs displaying.
+    if (presentationFrame && presentationFrame->wasPresented && !redrawPreviousFrame)
+        return;
+
+    jclass presentFrameWrapperClass = env->GetObjectClass(renderFrameCallback);
+    jmethodID renderFrameMethodId = env->GetMethodID(presentFrameWrapperClass, "renderFrame", "(ZI)V");
     EGLDisplay currentDisplay = eglGetCurrentDisplay();
 
     if (presentationFrame != nullptr && presentationFrame->presentFence)
@@ -284,8 +315,13 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
     {
         eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
         env->CallVoidMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture);
-        EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
-        presentationFrame->presentFence = presentFence;
+        presentationFrame->presentFence = eglCreateSyncKHR(eglGetCurrentDisplay(), EGL_SYNC_FENCE_KHR, nullptr);
+        if (presentationFrame->presentFence) {
+            // The next VSYNC can skip presentation, so submit the producer's read
+            // dependency now instead of relying on a later buffer swap to flush it.
+            glFlush();
+            presentationFrame->wasPresented = true;
+        }
     }
     else
     {
@@ -302,6 +338,11 @@ Java_me_magnum_melonds_MelonEmulator_getFPS(JNIEnv* env, jobject thiz)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_pauseEmulation(JNIEnv* env, jobject thiz)
 {
+    resetRightStick();
+    {
+        std::lock_guard lock(stylusMutex);
+        cancelButtonTapLocked();
+    }
     if (started) {
         pthread_mutex_lock(&emuThreadMutex);
     }
@@ -478,13 +519,53 @@ Java_me_magnum_melonds_MelonEmulator_stopEmulation(JNIEnv* env, jobject thiz)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_onScreenTouch(JNIEnv* env, jobject thiz, jint x, jint y)
 {
+    std::lock_guard lock(stylusMutex);
+    rightStickStylus.stop(MelonDSAndroid::releaseScreen);
+    cancelButtonTapLocked();
+    physicalTouchDown = true;
     MelonDSAndroid::touchScreen(x, y);
 }
 
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_onScreenRelease(JNIEnv* env, jobject thiz)
 {
+    std::lock_guard lock(stylusMutex);
+    physicalTouchDown = false;
     MelonDSAndroid::releaseScreen();
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_setRightStickAim(JNIEnv*, jobject, jfloat x, jfloat y)
+{
+    if (x == 0 && y == 0) {
+        resetRightStick();
+        return;
+    }
+    std::lock_guard lock(stylusMutex);
+    rightStickX = x;
+    rightStickY = y;
+    rightStickActive.store(true, std::memory_order_relaxed);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_setAimArea(JNIEnv*, jobject, jint x, jint y, jint halfWidth, jint halfHeight)
+{
+    std::lock_guard lock(stylusMutex);
+    rightStickStylus.stop(MelonDSAndroid::releaseScreen);
+    rightStickStylus.setArea(x, y, halfWidth, halfHeight);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_MelonEmulator_tapControllerTouchPoint(JNIEnv*, jobject, jint x, jint y)
+{
+    std::lock_guard lock(stylusMutex);
+    if (physicalTouchDown) return;
+    rightStickStylus.stop(MelonDSAndroid::releaseScreen);
+    cancelButtonTapLocked();
+    buttonTapX = std::clamp(x, 0, 255);
+    buttonTapY = std::clamp(y, 0, 191);
+    buttonTapFrames = -1;
+    buttonTapPending.store(true, std::memory_order_relaxed);
 }
 
 JNIEXPORT void JNICALL
@@ -603,6 +684,10 @@ void* emulate(void*)
     double frameLimitError = 0.0;
 
     MelonDSAndroid::start();
+    {
+        std::lock_guard lock(stylusMutex);
+        physicalTouchDown = false;
+    }
 
     auto manager = PerformanceHintManagerFactory::create(jniEnvHandler);
     performanceHintSession = new ThreadSafePerformanceHintSession(std::move(manager));
@@ -632,6 +717,20 @@ void* emulate(void*)
 
         auto frameStart = std::chrono::steady_clock::now();
 
+        if (rightStickActive.load(std::memory_order_relaxed) || buttonTapPending.load(std::memory_order_relaxed)) {
+            std::lock_guard lock(stylusMutex);
+            if (buttonTapPending.load(std::memory_order_relaxed)) {
+                if (buttonTapFrames == -1) {
+                    buttonTapFrames = 3;
+                    MelonDSAndroid::touchScreen(buttonTapX, buttonTapY);
+                } else if (--buttonTapFrames == 0) {
+                    MelonDSAndroid::releaseScreen();
+                    buttonTapPending.store(false, std::memory_order_relaxed);
+                }
+            } else if (rightStickActive.load(std::memory_order_relaxed) && !physicalTouchDown) {
+                rightStickStylus.step(rightStickX, rightStickY, MelonDSAndroid::touchScreen, MelonDSAndroid::releaseScreen);
+            }
+        }
         u32 nLines = MelonDSAndroid::loop();
 
         auto frameDuration = std::chrono::steady_clock::now() - frameStart;
@@ -687,6 +786,11 @@ void* emulate(void*)
         performanceHintSession = nullptr;
     }
 
+    resetRightStick();
+    {
+        std::lock_guard lock(stylusMutex);
+        cancelButtonTapLocked();
+    }
     MelonDSAndroid::stop();
     pthread_exit(NULL);
 }

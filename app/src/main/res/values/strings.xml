@@ -1,11 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">melonDS</string>
+    <string name="app_name" translatable="false">PitahayaDS</string>
+    <string name="potato_mode">Potato mode</string>
+    <string name="potato_mode_summary">Draw 3D on alternate frames and use native resolution in OpenGL. Game timing, audio and 2D graphics keep their usual update rate.</string>
+    <string name="pitahaya_credits">A fork by Zachy, based on melonDS Android and the melonDS core.</string>
 
     <string name="ok">OK</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="on">On</string>
     <string name="off">Off</string>
+    <string name="right_stick_aim">Right-stick aim</string>
     <string name="cancel">Cancel</string>
     <string name="not_set">Not set</string>
     <string name="delete">Delete</string>

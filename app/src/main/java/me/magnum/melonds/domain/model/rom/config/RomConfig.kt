@@ -8,6 +8,7 @@ data class RomConfig(
     val layoutId: UUID? = null,
     val gbaSlotConfig: RomGbaSlotConfig = RomGbaSlotConfig.None,
     val customName: String? = null,
+    val rightStickAim: Boolean = false,
 ) {
 
     companion object {

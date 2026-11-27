@@ -99,8 +99,11 @@ class SharedPreferencesSettingsRepository(
             getVideoFiltering(),
             isThreadedRenderingEnabled(),
             getVideoInternalResolutionScaling(),
-        ) { renderer, filtering, threadedRenderingEnabled, resolutionScaling ->
-            RendererConfiguration(renderer, filtering, threadedRenderingEnabled, resolutionScaling)
+            getOrCreatePreferenceSharedFlow("video_half_rate_3d") {
+                preferences.getBoolean("video_half_rate_3d", false)
+            },
+        ) { renderer, filtering, threadedRenderingEnabled, resolutionScaling, halfRate3D ->
+            RendererConfiguration(renderer, filtering, threadedRenderingEnabled, resolutionScaling, halfRate3D)
         }.conflate().shareIn(preferencesCoroutineScope, SharingStarted.Lazily, replay = 1)
     }
 

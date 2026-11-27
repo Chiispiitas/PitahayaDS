@@ -3,13 +3,16 @@ package me.magnum.melonds.ui.emulator
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -74,9 +77,12 @@ import me.magnum.melonds.ui.cheats.CheatsActivity
 import me.magnum.melonds.ui.common.rom.EmulatorLaunchValidatorDelegate
 import me.magnum.melonds.ui.emulator.component.EmulatorOverlayTracker
 import me.magnum.melonds.ui.emulator.input.ConnectedControllerManager
+import me.magnum.melonds.ui.emulator.input.ControllerTouchEditor
+import me.magnum.melonds.ui.emulator.input.ControllerTouchProfile
 import me.magnum.melonds.ui.emulator.input.EmulatorRumbleManager
 import me.magnum.melonds.ui.emulator.input.FrontendInputHandler
 import me.magnum.melonds.ui.emulator.input.INativeInputListener
+import me.magnum.melonds.ui.emulator.input.RightStickAimInput
 import me.magnum.melonds.ui.emulator.input.InputProcessor
 import me.magnum.melonds.ui.emulator.input.MelonTouchHandler
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
@@ -190,6 +196,9 @@ class EmulatorActivity : AppCompatActivity() {
     private lateinit var mainScreenRenderer: DSRenderer
     private lateinit var melonTouchHandler: MelonTouchHandler
     private lateinit var nativeInputListener: INativeInputListener
+    private val rightStickAimInput = RightStickAimInput()
+    private val controllerTouchProfile by lazy { ControllerTouchProfile(this) }
+    private var controllerTouchEditorOpen = false
     private val frontendInputHandler = object : FrontendInputHandler() {
         var fastForwardEnabled = false
             private set
@@ -275,6 +284,7 @@ class EmulatorActivity : AppCompatActivity() {
             presentation?.setPauseOverlayVisibility(false)
         },
         onOverlaysPresent = {
+            rightStickAimInput.stop()
             enableScreenTimeOut()
             presentation?.setPauseOverlayVisibility(true)
         }
@@ -428,6 +438,11 @@ class EmulatorActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                connectedControllerManager.managedControllers.collect(rightStickAimInput::onControllersChanged)
+            }
+        }
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.mainScreenBackground.collectLatest {
                     mainScreenRenderer.setBackground(it)
                 }
@@ -537,6 +552,8 @@ class EmulatorActivity : AppCompatActivity() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 viewModel.emulatorState.collectLatest {
+                    controllerTouchProfile.selectRom((it as? EmulatorState.RunningRom)?.rom?.uri)
+                    if (it !is EmulatorState.RunningRom || !it.rom.config.rightStickAim) rightStickAimInput.stop()
                     when (it) {
                         is EmulatorState.Uninitialized -> {
                             binding.viewLayoutControls.isInvisible = true
@@ -715,6 +732,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) rightStickAimInput.stop()
         setupFullscreen()
     }
 
@@ -830,16 +848,16 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun showPauseMenu(pauseMenu: PauseMenu) {
-        val options = Array(pauseMenu.options.size) {
-            getString(pauseMenu.options[it].textResource)
-        }
+        val options = pauseMenu.options.map { getString(it.textResource) }.toMutableList()
+        if (viewModel.emulatorState.value is EmulatorState.RunningRom) options.add("Controller touch mapping")
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         AlertDialog.Builder(this)
                 .setTitle(R.string.pause)
-                .setItems(options) { _, which ->
-                    val selectedOption = pauseMenu.options[which]
-                    viewModel.onPauseMenuOptionSelected(selectedOption)
+                .setItems(options.toTypedArray()) { _, which ->
+                    val selectedOption = pauseMenu.options.getOrNull(which)
+                    if (selectedOption == null) showControllerTouchEditor()
+                    else viewModel.onPauseMenuOptionSelected(selectedOption)
                 }
                 .setOnDismissListener {
                     activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
@@ -848,6 +866,41 @@ class EmulatorActivity : AppCompatActivity() {
                     viewModel.resumeEmulator()
                 }
                 .show()
+    }
+
+    private fun showControllerTouchEditor() {
+        controllerTouchEditorOpen = true
+        val surface = binding.surfaceMain
+        val screen = if (binding.viewLayoutControls.areScreensSwapped()) LayoutComponent.TOP_SCREEN else LayoutComponent.BOTTOM_SCREEN
+        val touchView = binding.viewLayoutControls.getLayoutComponentView(screen)?.view
+        fun openEditor(preview: Bitmap?) {
+            if (isDestroyed || isFinishing) return
+            ControllerTouchEditor(this, controllerTouchProfile).show(preview) {
+                controllerTouchEditorOpen = false
+                viewModel.resumeEmulator()
+            }
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || touchView == null || !surface.holder.surface.isValid) {
+            openEditor(null)
+            return
+        }
+        val origin = IntArray(2).also(surface::getLocationInWindow)
+        val position = IntArray(2).also(touchView::getLocationInWindow)
+        val left = position[0] - origin[0]
+        val top = position[1] - origin[1]
+        val crop = android.graphics.Rect(left, top, left + touchView.width, top + touchView.height)
+        if (!crop.intersect(0, 0, surface.width, surface.height)) {
+            openEditor(null)
+            return
+        }
+        val preview = Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(surface, crop, preview, { result ->
+                openEditor(preview.takeIf { result == PixelCopy.SUCCESS })
+            }, handler)
+        } catch (_: IllegalArgumentException) {
+            openEditor(null)
+        }
     }
 
     private fun disableScreenTimeOut() {
@@ -859,15 +912,20 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!activeOverlays.hasActiveOverlays() && nativeInputListener.onKeyEvent(event))
-            return true
+        val gameplay = !controllerTouchEditorOpen && !activeOverlays.hasActiveOverlays()
+        if (controllerTouchProfile.handleKey(event, gameplay && viewModel.emulatorState.value is EmulatorState.RunningRom)) return true
+        if (gameplay && ::nativeInputListener.isInitialized && nativeInputListener.onKeyEvent(event)) return true
 
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!activeOverlays.hasActiveOverlays() && nativeInputListener.onMotionEvent(event))
-            return true
+        if (!controllerTouchEditorOpen && !activeOverlays.hasActiveOverlays() && ::nativeInputListener.isInitialized) {
+            val state = viewModel.emulatorState.value
+            val aimed = state is EmulatorState.RunningRom && state.rom.config.rightStickAim &&
+                rightStickAimInput.onMotionEvent(event)
+            if (nativeInputListener.onMotionEvent(event) || aimed) return true
+        }
 
         return super.dispatchGenericMotionEvent(event)
     }
@@ -992,6 +1050,8 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        rightStickAimInput.stop()
+        controllerTouchProfile.clearPressed()
         enableScreenTimeOut()
         choreographerFrameRenderer.stopRendering()
         viewModel.pauseEmulator(false)

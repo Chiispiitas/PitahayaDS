@@ -145,6 +145,7 @@ std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::bui
     jclass renderSettingsClass = env->GetObjectClass(renderSettings);
     jmethodID getResolutionScalingMethod = env->GetMethodID(renderSettingsClass, "getResolutionScaling", "()I");
     jboolean threadedRendering = env->GetBooleanField(renderSettings, env->GetFieldID(renderSettingsClass, "threadedRendering", "Z"));
+    jboolean halfRate3D = env->GetBooleanField(renderSettings, env->GetFieldID(renderSettingsClass, "halfRate3D", "Z"));
     jint internalResolutionScaling = env->CallIntMethod(renderSettings, getResolutionScalingMethod);
 
     std::unique_ptr<MelonDSAndroid::RenderSettings> settings;
@@ -154,6 +155,7 @@ std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::bui
             MelonDSAndroid::OpenGlRenderSettings {
                 .betterPolygons = false,
                 .scale = internalResolutionScaling,
+                .halfRate3D = (bool) halfRate3D,
             }
         );
     }
@@ -170,7 +172,8 @@ std::unique_ptr<MelonDSAndroid::RenderSettings> MelonDSAndroidConfiguration::bui
     {
         settings = std::make_unique<MelonDSAndroid::SoftwareRenderSettings>(
             MelonDSAndroid::SoftwareRenderSettings {
-                .threadedRendering = (bool) threadedRendering
+                .threadedRendering = (bool) threadedRendering,
+                .halfRate3D = (bool) halfRate3D,
             }
         );
     }

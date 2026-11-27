@@ -1,62 +1,30 @@
-# melonDS Android port
-Android port of [melonDS](https://melonds.kuribo64.net/), a DS and DSi emulator.
+# PitahayaDS
 
-[<img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="80">](https://play.google.com/store/apps/details?id=me.magnum.melonds&pcampaignid=pcampaignidMKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1)[<img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="80">](https://github.com/rafaelvcaetano/melonDS-android/releases/latest)
+<img src="PitahayaDS-logo.png" width="128" alt="PitahayaDS dragon fruit icon">
 
-|Rom List|Dark Theme|Pocket Physics|Layout Editor|
-|---|---|---|---|
-|![Screenshot 1](./.github/images/screenshot_mobile0.png)|![Screenshot 2](./.github/images/screenshot_mobile1.png)|![Screenshot 3](./.github/images/screenshot_mobile2.png)|![Screenshot 4](./.github/images/screenshot_mobile3.png)|
+PitahayaDS is Zachy’s unofficial fork of [melonDS Android](https://github.com/rafaelvcaetano/melonDS-android), built for fun on a Redmi Pad 2. It uses the [melonDS core](https://github.com/melonDS-emu/melonDS) via the [upstream Android core](https://github.com/rafaelvcaetano/melonDS-android-lib).
 
-# Missing Features
-*  Local Multiplayer
-*  DSi SD card support
-*  Customizable button skins
-*  More display filters
+[Download the signed ARM64 APK](https://github.com/Chiispiitas/PitahayaDS/releases/download/v1.0/PitahayaDS-1.0-arm64.apk) · [Release notes and source archive](https://github.com/Chiispiitas/PitahayaDS/releases/tag/v1.0)
 
-# Performance
-Performance is solid on 64 bit devices with thread rendering and JIT enabled, and should run at full speed on flagship devices. Performance on older devices, specially
-32 bit devices, is very poor due to the lack of JIT support.
+## What’s in 1.0
 
-# Integration with third-party frontends
-It's possible to launch melonDS from third part frontends. For that, you will need to have the ROMs you want to launch already scanned by melonDS. Then, you can configure your
-third-party frontend with the following configuration:
-*  Package name: `me.magnum.melonds`
-*  Activity name: `me.magnum.melonds.ui.emulator.EmulatorActivity`
-*  Parameters (choose one):
-    * Intent data (preferred) - a URI of the NDS ROM (ZIP and 7z files are supported). Ensure [read permission is granted](https://developer.android.com/reference/android/content/Intent#FLAG_GRANT_READ_URI_PERMISSION)
-    * `uri` (deprecated) - a string with the [SAF](https://developer.android.com/guide/topics/providers/create-document-provider) URI of the NDS ROM (ZIP and 7z files are supported)
-    * `PATH` (deprecated) - a string with the absolute path to the NDS ROM (ZIP and 7z files are supported)
+- **Potato mode** in Settings → Video. It redraws 3D on alternate frames and uses 1× internal resolution in OpenGL. Game timing, audio, and 2D graphics keep their usual update rates. 3D motion can look less smooth. The mode is off by default.
+- **Controller-to-touch mapping** for games like Dementium II. Configure a right-stick aim area and map buttons to touchscreen targets.
+- **Renderer changes** that reduce redundant OpenGL texture uploads and skip irrelevant polygons in the software renderer.
 
-### Pegasus metadata files
-* [melonds.metadata.txt](./.github/pegasus/melonds.metadata.txt) 
-* [melonds-nightly.metadata.txt](./.github/pegasus/melonds-nightly.metadata.txt) 
+In one short uncapped Mario Kart DS replay on a Redmi Pad 2, Potato mode raised the median from 81 to 97 emulated FPS in OpenGL and from 81 to 107 in software. These are fast-forward measurements within PitahayaDS. The regular 4× OpenGL run held about 60 presented FPS, with no clear gain over the previous build of the fork.
 
-### Info regarding save files
-When launching ROMs from third-party frontends, if melonDS hasn't scanned that particular ROM previously, it won't be able to create the save file next to the ROM file if the
-option "Save next to ROM file" is enabled in the settings or the save file directory is not set. Instead, melonDS will create a save file in
-`Android/data/me.magnum.melonds/files/saves`
+PitahayaDS installs beside official melonDS. Its settings and controller mappings are separate. For saves in shared storage, choose the corresponding folder and grant PitahayaDS access.
 
-# Nightly Builds
+AI assisted with the implementation and generated the app icon. Device testing covered Mario Kart DS and loading a Dementium II save. If you report a problem, please include your device, game, renderer, and whether Potato mode was on.
 
-To have access to the latest changes, you can install nightly builds that you can find [here](https://github.com/rafaelvcaetano/melonDS-android/releases/tag/nightly-release).
+## Building
 
-Be aware that these builds can contain more bugs than usual and you may need to clear your app data to get it to work properly after updates.
+```sh
+git clone --branch v1.0 --recursive https://github.com/Chiispiitas/PitahayaDS.git
+cd PitahayaDS
+```
 
-# Building
-To build the project you will need Android SDK, NDK and CMake.
+Use JDK 21, Android SDK 36, Android Build Tools 36.0.0, Android NDK 28.0.13004108, and CMake 3.22.1. The source archive in the release includes the local signing configuration instructions. Build the ARM64 release with `./gradlew :app:assemblePlayStoreProdRelease` (use `gradlew.bat` on Windows). The APK is written to `app/build/outputs/apk/playStoreProd/release/`.
 
-## Build steps:
-1.  Clone the project, including submodules with:
-    
-    `git clone --recurse-submodules https://github.com/rafaelvcaetano/melonDS-android.git`
-2.  Install the Android SDK, NDK and CMake
-3.  Build with:
-    1.  Unix: `./gradlew :app:assembleGitHubProdDebug`
-    2.  Windows: `gradlew.bat :app:assembleGitHubProdDebug`
-4.  The generated APK can be found at `app/gitHubProd/debug`
-
-If you want to create a release build, you will need to modify your `local.properties` file to include the following fields:  
-*  `MELONDS_KEYSTORE=<path_to_your_keystore>`
-*  `MELONDS_KEYSTORE_PASSWORD=<keystore_password>`
-*  `MELONDS_KEY_ALIAS=<name_of_your_key_alias>`
-*  `MELONDS_KEY_PASSWORD=<key_alias_password>`
+See [UPSTREAM.md](UPSTREAM.md) for the original documentation, and [LICENSE](LICENSE) and the [native core license](https://github.com/Chiispiitas/PitahayaDS/blob/pitahaya-core/LICENSE) for licensing.

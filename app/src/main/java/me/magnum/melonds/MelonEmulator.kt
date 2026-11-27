@@ -83,7 +83,7 @@ object MelonEmulator {
 
 	external fun startEmulation()
 
-    external fun presentFrame(deadlineNs: Long, frameRenderCallback: FrameRenderCallback)
+    external fun presentFrame(deadlineNs: Long, redrawPreviousFrame: Boolean, frameRenderCallback: FrameRenderCallback)
 
 	external fun getFPS(): Float
 
@@ -114,6 +114,12 @@ object MelonEmulator {
 	external fun onScreenTouch(x: Int, y: Int)
 
 	external fun onScreenRelease()
+
+    external fun setRightStickAim(x: Float, y: Float)
+
+    external fun setAimArea(x: Int, y: Int, halfWidth: Int, halfHeight: Int)
+
+    external fun tapControllerTouchPoint(x: Int, y: Int)
 
 	fun onInputDown(input: Input) {
         onKeyPress(input.keyCode)

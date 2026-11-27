@@ -58,6 +58,11 @@ class DSRenderer(private val context: Context) : EmulatorRenderer {
     private var backgroundWidth = 0
     private var backgroundHeight = 0
 
+    override fun needsRedrawOfPreviousFrame(): Boolean {
+        return synchronized(configurationLock) { mustUpdateConfiguration } ||
+                synchronized(backgroundLock) { mustLoadBackground || (isBackgroundLoaded && isBackgroundPositionDirty) }
+    }
+
     override fun updateRendererConfiguration(newRendererConfiguration: RuntimeRendererConfiguration?) {
         synchronized(configurationLock) {
             rendererConfiguration = newRendererConfiguration

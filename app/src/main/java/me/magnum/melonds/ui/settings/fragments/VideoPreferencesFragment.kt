@@ -6,6 +6,7 @@ import androidx.core.content.getSystemService
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreference
 import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.R
 import me.magnum.melonds.common.DirectoryAccessValidator
@@ -48,6 +49,17 @@ class VideoPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTit
         }
 
         val rendererPreference = findPreference<ListPreference>("video_renderer")!!
+        val resolutionPreference = findPreference<ListPreference>("video_internal_resolution")!!
+        val potatoModePreference = findPreference<SwitchPreference>("video_half_rate_3d")!!
+        fun updateResolutionPreference(potatoMode: Boolean) {
+            resolutionPreference.isEnabled = !potatoMode
+            resolutionPreference.summary = if (potatoMode) resolutionPreference.entries.first() else "%s"
+        }
+        updateResolutionPreference(potatoModePreference.isChecked)
+        potatoModePreference.setOnPreferenceChangeListener { _, enabled ->
+            updateResolutionPreference(enabled as Boolean)
+            true
+        }
         val dsiCameraSourcePreference = findPreference<ListPreference>("dsi_camera_source")!!
         val dsiCameraImagePreference = findPreference<StoragePickerPreference>("dsi_camera_static_image")!!
 

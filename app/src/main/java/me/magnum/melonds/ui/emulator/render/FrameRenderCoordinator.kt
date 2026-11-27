@@ -3,7 +3,6 @@ package me.magnum.melonds.ui.emulator.render
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Message
-import androidx.core.os.bundleOf
 import me.magnum.melonds.MelonDSAndroidInterface
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.domain.model.render.PresentFrameWrapper
@@ -75,7 +74,7 @@ class FrameRenderCoordinator {
             handler = object : Handler(looper) {
                 override fun handleMessage(msg: Message) {
                     when (msg.what) {
-                        MSG_RENDER_FRAME -> renderFrame(msg.data.getLong(MSG_RENDER_FRAME_FRAME_DEADLINE_NS))
+                        MSG_RENDER_FRAME -> renderFrame((msg.obj as Long?) ?: 0L)
                         MSG_DESTROY_SURFACES -> destroySurfaces()
                         MSG_STOP -> stopThread()
                     }
@@ -84,11 +83,9 @@ class FrameRenderCoordinator {
         }
 
         fun requestFrameRender(frameDeadlineNanos: Long?) {
-            handler?.removeMessages(MSG_RENDER_FRAME)
-            handler?.obtainMessage(MSG_RENDER_FRAME)?.let {
-                it.data = bundleOf(MSG_RENDER_FRAME_FRAME_DEADLINE_NS to (frameDeadlineNanos ?: 0L))
-                handler?.sendMessage(it)
-            }
+            val renderHandler = handler ?: return
+            renderHandler.removeMessages(MSG_RENDER_FRAME)
+            renderHandler.obtainMessage(MSG_RENDER_FRAME, frameDeadlineNanos).sendToTarget()
         }
 
         fun requestSurfaceDestruction() {
@@ -113,7 +110,8 @@ class FrameRenderCoordinator {
                 } else {
                     0L
                 }
-                MelonEmulator.presentFrame(deadline, frameRenderCallback)
+                val redrawPreviousFrame = managedSurfaces.any { it.needsRedrawOfPreviousFrame() }
+                MelonEmulator.presentFrame(deadline, redrawPreviousFrame, frameRenderCallback)
             }
         }
 
@@ -162,7 +160,5 @@ class FrameRenderCoordinator {
         const val MSG_RENDER_FRAME = 1
         const val MSG_DESTROY_SURFACES = 2
         const val MSG_STOP = 3
-
-        const val MSG_RENDER_FRAME_FRAME_DEADLINE_NS = "frame-deadline"
     }
 }

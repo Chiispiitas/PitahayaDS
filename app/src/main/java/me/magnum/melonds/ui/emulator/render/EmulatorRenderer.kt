@@ -4,6 +4,7 @@ import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.ui.emulator.model.RuntimeRendererConfiguration
 
 interface EmulatorRenderer {
+    fun needsRedrawOfPreviousFrame(): Boolean = true
     fun updateRendererConfiguration(newRendererConfiguration: RuntimeRendererConfiguration?)
     fun setLeftRotationEnabled(enabled: Boolean)
     fun onSurfaceCreated()
