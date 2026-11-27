@@ -14,12 +14,14 @@ struct RenderSettings
 struct SoftwareRenderSettings : public RenderSettings
 {
     bool threadedRendering;
+    bool halfRate3D;
 };
 
 struct OpenGlRenderSettings : public RenderSettings
 {
     bool betterPolygons;
     int scale;
+    bool halfRate3D;
 };
 
 struct ComputeRenderSettings : public RenderSettings

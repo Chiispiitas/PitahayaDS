@@ -315,6 +315,7 @@ void GLRenderer::Reset(GPU& gpu)
 {
     // This is where the compositor's Reset() method would be called,
     // except there's no such method right now.
+    RestartFrame(gpu);
 }
 
 void GLRenderer::SetBetterPolygons(bool betterpolygons) noexcept
@@ -334,6 +335,7 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
         return;
 
     CurGLCompositor.SetScaleFactor(scale);
+    PreviousFrameSkipped = true;
     ScaleFactor = scale;
     BetterPolygons = betterpolygons;
 
@@ -1122,6 +1124,11 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
 void GLRenderer::RenderFrame(GPU& gpu)
 {
+    const bool capturePending = gpu.GPU2D_A.CaptureCnt & (1u << 31);
+    const bool skipFrame = HalfRate3D && !PreviousFrameSkipped && !capturePending;
+    PreviousFrameSkipped = skipFrame;
+    if (skipFrame) return;
+
     CurShaderID = -1;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
@@ -1182,53 +1189,61 @@ void GLRenderer::RenderFrame(GPU& gpu)
     if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));
     glUnmapBuffer(GL_UNIFORM_BUFFER);
 
-    // SUCKY!!!!!!!!!!!!!!!!!!
-    // TODO: detect when VRAM blocks are modified!
+    // Only transfer the texture and palette slots whose source bytes have changed.
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, TexMemID);
     for (int i = 0; i < 4; i++)
     {
         u32 mask = gpu.VRAMMap_Texture[i];
-        u8* vram;
+        const u8* vram = nullptr;
         if (!mask) continue;
         else if (mask & (1<<0)) vram = gpu.VRAM_A;
         else if (mask & (1<<1)) vram = gpu.VRAM_B;
         else if (mask & (1<<2)) vram = gpu.VRAM_C;
         else if (mask & (1<<3)) vram = gpu.VRAM_D;
 
+        auto& uploaded = UploadedTextures[i];
+        if (!vram || (TextureUploaded[i] && memcmp(uploaded.data(), vram, uploaded.size()) == 0))
+            continue;
+
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*128, 1024, 128, GL_RED_INTEGER, GL_UNSIGNED_BYTE, vram);
+        memcpy(uploaded.data(), vram, uploaded.size());
+        TextureUploaded[i] = true;
     }
 
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, TexPalMemID);
 
-    u16* tempBuffer = (u16*) malloc(1024 * 8 * 2);
+    std::array<u16, 1024 * 8> convertedPalette;
     for (int i = 0; i < 6; i++)
     {
         // 6 x 16K chunks
         u32 mask = gpu.VRAMMap_TexPal[i];
-        u8* vram;
+        const u8* vram = nullptr;
         if (!mask) continue;
         else if (mask & (1<<4)) vram = &gpu.VRAM_E[(i&3)*0x4000];
         else if (mask & (1<<5)) vram = gpu.VRAM_F;
         else if (mask & (1<<6)) vram = gpu.VRAM_G;
 
-        memcpy(tempBuffer, vram, 1024 * 8 * 2);
-        for (int j = 0; j < 1024 * 8; j++)
-        {
-            u16 value = tempBuffer[j];
+        auto& uploaded = UploadedPalettes[i];
+        if (!vram || (PaletteUploaded[i] && memcmp(uploaded.data(), vram, uploaded.size()) == 0))
+            continue;
 
+        memcpy(uploaded.data(), vram, uploaded.size());
+        memcpy(convertedPalette.data(), vram, uploaded.size());
+        for (u16& value : convertedPalette)
+        {
             u8 a = (value >> 15) & 0x1;
             u8 b = (value >> 10) & 0x1F;
             u8 g = (value >> 5) & 0x1F;
             u8 r = (value >> 0) & 0x1F;
 
-            tempBuffer[j] = (r << 11) | (g << 6) | (b << 1) | a;
+            value = (r << 11) | (g << 6) | (b << 1) | a;
         }
 
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, tempBuffer);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, convertedPalette.data());
+        PaletteUploaded[i] = true;
     }
-    free(tempBuffer);
 
     glDisable(GL_SCISSOR_TEST);
     glEnable(GL_DEPTH_TEST);

@@ -556,9 +556,15 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     file->Var32(&TexParam);
     file->Var32(&TexPalette);
     RenderFrameIdentical = false;
-    if (softRenderer && softRenderer->IsThreaded())
+    if (softRenderer)
     {
-        softRenderer->EnableRenderThread();
+        if (!file->Saving)
+        {
+            softRenderer->FrameIdentical = false;
+            softRenderer->PreviousFrameSkipped = true;
+        }
+        if (softRenderer->IsThreaded())
+            softRenderer->EnableRenderThread();
     }
 }
 

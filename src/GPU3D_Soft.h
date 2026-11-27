@@ -34,6 +34,7 @@ public:
     void Reset(GPU& gpu) override;
 
     void SetThreaded(bool threaded, GPU& gpu) noexcept;
+    void SetHalfRate3D(bool enabled) noexcept { HalfRate3D = enabled; }
     [[nodiscard]] bool IsThreaded() const noexcept { return Threaded; }
 
     void VCount144(GPU& gpu) override;
@@ -446,7 +447,10 @@ private:
     void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
     void RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon* rp, s32 y);
     void RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s32 y);
-    void RenderScanline(const GPU& gpu, s32 y, int npolys);
+    static constexpr int PolygonBandHeight = 8;
+    static constexpr int PolygonMaskCount = 2048 / 64;
+    using PolygonBand = std::array<u64, PolygonMaskCount>;
+    void RenderScanline(const GPU& gpu, s32 y, const PolygonBand& band, int polygonMaskCount);
     u32 CalculateFogDensity(const GPU3D& gpu3d, u32 pixeladdr) const;
     void ScanlineFinalPass(const GPU3D& gpu3d, s32 y);
     void ClearBuffers(const GPU& gpu);
@@ -483,7 +487,9 @@ private:
 
     bool Enabled;
 
-    bool FrameIdentical;
+    bool FrameIdentical = false;
+    bool HalfRate3D = false;
+    bool PreviousFrameSkipped = true;
 
     // threading
 

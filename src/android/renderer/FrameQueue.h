@@ -21,6 +21,7 @@ struct Frame {
     u32 height{};
     EGLSyncKHR renderFence{};
     EGLSyncKHR presentFence{};
+    bool wasPresented{};
 };
 
 class FrameQueue

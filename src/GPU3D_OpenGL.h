@@ -36,11 +36,13 @@ public:
     void SetRenderSettings(bool betterpolygons, int scale) noexcept;
     void SetBetterPolygons(bool betterpolygons) noexcept;
     void SetScaleFactor(int scale) noexcept;
+    void SetHalfRate3D(bool enabled) noexcept { HalfRate3D = enabled; }
     [[nodiscard]] bool GetBetterPolygons() const noexcept { return BetterPolygons; }
     [[nodiscard]] int GetScaleFactor() const noexcept { return ScaleFactor; }
 
     void VCount144(GPU& gpu) override {};
     void RenderFrame(GPU& gpu) override;
+    void RestartFrame(GPU&) override { PreviousFrameSkipped = true; }
     void Stop(const GPU& gpu) override;
     u32* GetLine(int line) override;
 
@@ -150,6 +152,12 @@ private:
 
     GLuint TexMemID {};
     GLuint TexPalMemID {};
+    std::array<std::array<u8, 0x20000>, 4> UploadedTextures;
+    std::array<std::array<u8, 0x4000>, 6> UploadedPalettes;
+    std::array<bool, 4> TextureUploaded {};
+    std::array<bool, 6> PaletteUploaded {};
+    bool HalfRate3D = false;
+    bool PreviousFrameSkipped = true;
 
     int ScaleFactor {};
     bool BetterPolygons {};

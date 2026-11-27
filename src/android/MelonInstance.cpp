@@ -537,6 +537,9 @@ bool MelonInstance::loadState(Savestate* state)
 
     if (nds->DoSavestate(state))
     {
+        if (currentRenderer == Renderer::OpenGl)
+            nds->GPU.GetRenderer3D().RestartFrame(nds->GPU);
+
         setBatteryLevels();
         setDateTime();
         return true;
@@ -639,13 +642,17 @@ void MelonInstance::updateRenderer()
         case Renderer::Software:
         {
             auto softwareRenderSettings = static_cast<SoftwareRenderSettings&>(*currentConfiguration->renderSettings);
-            static_cast<SoftRenderer&>(nds->GPU.GetRenderer3D()).SetThreaded(softwareRenderSettings.threadedRendering, nds->GPU);
+            auto& renderer = static_cast<SoftRenderer&>(nds->GPU.GetRenderer3D());
+            renderer.SetThreaded(softwareRenderSettings.threadedRendering, nds->GPU);
+            renderer.SetHalfRate3D(softwareRenderSettings.halfRate3D);
             break;
         }
         case Renderer::OpenGl:
         {
             auto glRenderSettings = static_cast<OpenGlRenderSettings&>(*currentConfiguration->renderSettings);
-            static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(glRenderSettings.betterPolygons, glRenderSettings.scale);
+            auto& renderer = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D());
+            renderer.SetRenderSettings(glRenderSettings.betterPolygons, glRenderSettings.scale);
+            renderer.SetHalfRate3D(glRenderSettings.halfRate3D);
             break;
         }
         case Renderer::Compute:

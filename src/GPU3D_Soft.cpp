@@ -125,6 +125,8 @@ void SoftRenderer::Reset(GPU& gpu)
     PrevIsShadowMask = false;
 
     SetupRenderThread(gpu);
+    FrameIdentical = false;
+    PreviousFrameSkipped = true;
     EnableRenderThread();
 }
 
@@ -1391,15 +1393,18 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
     rp->XR = rp->SlopeR.Step();
 }
 
-void SoftRenderer::RenderScanline(const GPU& gpu, s32 y, int npolys)
+void SoftRenderer::RenderScanline(const GPU& gpu, s32 y, const PolygonBand& band, int polygonMaskCount)
 {
-    for (int i = 0; i < npolys; i++)
+    for (int group = 0; group < polygonMaskCount; group++)
     {
-        RendererPolygon* rp = &PolygonList[i];
-        Polygon* polygon = rp->PolyData;
-
-        if (y >= polygon->YTop && (y < polygon->YBottom || (y == polygon->YTop && polygon->YBottom == polygon->YTop)))
+        for (u64 mask = band[group]; mask; mask &= mask - 1)
         {
+            RendererPolygon* rp = &PolygonList[group * 64 + __builtin_ctzll(mask)];
+            Polygon* polygon = rp->PolyData;
+            if (y < polygon->YTop ||
+                (y >= polygon->YBottom && !(y == polygon->YTop && polygon->YBottom == polygon->YTop)))
+                continue;
+
             if (polygon->IsShadowMask)
                 RenderShadowMaskScanline(gpu.GPU3D, rp, y);
             else
@@ -1708,18 +1713,32 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
 
 void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polygons, int npolys)
 {
-    int j = 0;
+    // Index coarse Y ranges while retaining the GPU's polygon order within every scanline.
+    std::array<PolygonBand, 192 / PolygonBandHeight> bands {};
+    int polygonCount = 0;
     for (int i = 0; i < npolys; i++)
     {
-        if (polygons[i]->Degenerate) continue;
-        SetupPolygon(&PolygonList[j++], polygons[i]);
-    }
+        Polygon* polygon = polygons[i];
+        if (polygon->Degenerate) continue;
 
-    RenderScanline(gpu, 0, j);
+        const int top = std::max<int>(0, polygon->YTop);
+        const int bottom = std::min<int>(191, std::max<int>(polygon->YTop, polygon->YBottom - 1));
+        if (bottom < top) continue;
+
+        SetupPolygon(&PolygonList[polygonCount], polygon);
+        const int group = polygonCount / 64;
+        const u64 mask = u64{1} << (polygonCount % 64);
+        for (int band = top / PolygonBandHeight; band <= bottom / PolygonBandHeight; band++)
+            bands[band][group] |= mask;
+        polygonCount++;
+    }
+    const int polygonMaskCount = (polygonCount + 63) / 64;
+
+    RenderScanline(gpu, 0, bands[0], polygonMaskCount);
 
     for (s32 y = 1; y < 192; y++)
     {
-        RenderScanline(gpu, y, j);
+        RenderScanline(gpu, y, bands[y / PolygonBandHeight], polygonMaskCount);
         ScanlineFinalPass(gpu.GPU3D, y-1);
 
         if (threaded)
@@ -1748,7 +1767,12 @@ void SoftRenderer::RenderFrame(GPU& gpu)
     bool textureChanged = gpu.MakeVRAMFlat_TextureCoherent(textureDirty);
     bool texPalChanged = gpu.MakeVRAMFlat_TexPalCoherent(texPalDirty);
 
-    FrameIdentical = !(textureChanged || texPalChanged) && gpu.GPU3D.RenderFrameIdentical;
+    // Repeat only the previous 3D image. The CPU, audio and 2D compositor still run every frame.
+    const bool capturePending = gpu.GPU2D_A.CaptureCnt & (1u << 31);
+    const bool skipFrame = HalfRate3D && !PreviousFrameSkipped && !capturePending;
+    FrameIdentical = skipFrame || (!PreviousFrameSkipped && !textureChanged && !texPalChanged
+                                  && gpu.GPU3D.RenderFrameIdentical);
+    PreviousFrameSkipped = skipFrame;
 
     if (RenderThreadRunning.load(std::memory_order_relaxed))
     {
@@ -1765,6 +1789,8 @@ void SoftRenderer::RenderFrame(GPU& gpu)
 void SoftRenderer::RestartFrame(GPU& gpu)
 {
     SetupRenderThread(gpu);
+    FrameIdentical = false;
+    PreviousFrameSkipped = true;
     EnableRenderThread();
 }
 
